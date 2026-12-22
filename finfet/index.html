@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinFET 电学模型演示</title>
+<style>
+:root{color-scheme:light;--bg:#f3f4f5;--card:#fff;--ink:#191919;--ink2:#5f6368;--grid:#e6e6e6;--line:#d5d7da;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--o1:#84b9f3;--o2:#519ced;--o3:#257de0;--o4:#1b64be;--o5:#0e3d7e;--sky:#dfe4ea}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101112;--card:#191919;--ink:#efefef;--ink2:#a3a3a3;--grid:#2b2b2b;--line:#3a3a3a;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--o1:#1757ac;--o2:#2370cd;--o3:#338ced;--o4:#6aabf1;--o5:#9dc8f7;--sky:#1d2126}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+main{max-width:1360px;margin:auto;padding:16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0}h3{font-size:15px;margin:0 0 4px}
+p{margin:6px 0}.sub{color:var(--ink2);font-size:13px;margin:2px 0 12px}
+.card{background:var(--card);border-radius:10px;padding:14px;min-width:0}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+#stage{position:relative;height:470px;border-radius:8px;overflow:hidden;background:var(--sky)}
+#stage canvas{display:block;touch-action:pan-y;cursor:grab}
+.tag{position:absolute;left:0;top:0;pointer-events:none;background:#000a;color:#fff;border-radius:4px;padding:1px 7px;font-size:12px;white-space:nowrap}
+#noGL{position:absolute;inset:0;display:none;place-items:center;padding:20px;text-align:center}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--s1)}button[aria-pressed=true]{background:#1b64be;border-color:#1b64be;color:#fff}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.sl{display:grid;grid-template-columns:1fr auto;font-size:13px;margin-bottom:7px}
+.sl output{font-variant-numeric:tabular-nums;font-weight:600}.sl input{grid-column:1/3;width:100%;margin:3px 0;accent-color:var(--s1)}
+.bias{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px;margin-top:12px}
+.kpis div{font-size:12px;color:var(--ink2)}.kpis b{display:block;font-size:20px;line-height:1.35;color:var(--ink);font-weight:600}
+#say{border-top:1px solid var(--grid);margin-top:10px;padding-top:8px;min-height:62px}
+.lg{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:12px;color:var(--ink2);margin:4px 0}
+.lg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}svg text{fill:var(--ink2);font-size:12px}
+.drag{cursor:ew-resize}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 3px 12px #0003;z-index:9}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#sec{width:100%;display:block}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600}
+.scroll{overflow:auto;max-height:320px;margin-top:8px}table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:3px 14px 3px 0;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+.f{font:15px/1.7 Cambria,"Times New Roman",serif;background:var(--bg);border-radius:6px;padding:5px 10px;margin:6px 0;overflow-x:auto;white-space:nowrap}
+.th{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;margin-top:10px}
+@media(max-width:900px){.top,.charts{grid-template-columns:minmax(0,1fr)}#stage{height:360px}svg text{font-size:17px}main{padding:10px}}
+</style>
+</head>
+<body>
+<main>
+<h1>FinFET 电学模型演示</h1>
+<p class="sub">n 型三面栅 FinFET。拖动 3D 视图可旋转；在前两张曲线图上左右拖动，可以直接改电压。</p>
+
+<div class="top">
+ <section class="card">
+  <div class="row" id="view"><button data-v="cut" aria-pressed="true">剖开栅极</button><button data-v="ghost" aria-pressed="false">半透明栅极</button><button data-v="solid" aria-pressed="false">完整外观</button></div>
+  <div id="stage"><div id="noGL">3D 视图无法加载（缺少 lib/three.min.js 或浏览器不支持 WebGL），下面的电学曲线照常可用。</div></div>
+  <div class="bias" id="bias"></div>
+  <div id="say" aria-live="polite"></div>
+ </section>
+ <section class="card">
+  <h2>试试这些情况</h2><div class="row" id="pre" style="margin-top:8px"></div>
+  <h2 style="margin-bottom:8px">器件尺寸与条件</h2><div id="geo"></div>
+ </section>
+</div>
+
+<section class="card kpis" id="kpi"></section>
+
+<div class="charts">
+ <section class="card"><div class="head"><h2>转移特性：栅压怎样打开电流</h2><button id="lin" aria-pressed="false">线性坐标</button></div><div class="lg" id="lg1"></div><svg id="c1" class="drag" viewBox="0 0 600 340" role="img" aria-label="漏极电流随栅压变化曲线"></svg></section>
+ <section class="card"><h2>输出特性：漏压怎样推动电流</h2><div class="lg" id="lg2"></div><svg id="c2" class="drag" viewBox="0 0 600 340" role="img" aria-label="漏极电流随漏压变化曲线"></svg></section>
+ <section class="card"><h2>沟道能带：电子要翻的那座山</h2><div class="lg" id="lg3"></div><svg id="c3" viewBox="0 0 600 340" role="img" aria-label="从源极到漏极的导带能量"></svg></section>
+ <section class="card"><h2>鳍片横截面：电子待在哪里</h2><div class="lg">颜色越深（深色主题下越亮），电子越多。分布形状为示意，亮度随模型算出的沟道电荷变化。</div><canvas id="sec" width="1200" height="680"></canvas></section>
+</div>
+
+<section class="card" style="margin-top:12px">
+ <h2>原理拆解</h2>
+ <div class="th">
+  <div><h3>1. 栅极像水闸</h3><p>源极和漏极是两个电子水库，中间隔着一座能量的山。栅压升高，山被压低，电子就能流过去。山高每降约 60 mV（室温），能翻过去的电子多 10 倍，所以左上图的对数坐标里会出现一段直线。</p></div>
+  <div><h3>2. 三面包住，控制更牢</h3><p>栅极贴着鳍片的左、右、顶三面，导电宽度是三条边加起来：</p><div class="f">W<sub>eff</sub> = N · (2H<sub>fin</sub> + W<sub>fin</sub>)</div><p>鳍片越高，同样占地能走的电流越大。</p></div>
+  <div><h3>3. 沟道太短，漏极会插手</h3><p>漏极电场能伸进沟道一段距离，这段距离叫自然长度 λ。鳍越薄、氧化层越薄，λ 越小。</p><div class="f">1/λ² = 1/λ<sub>W</sub>² + 1/λ<sub>H</sub>²<br>λ<sub>W</sub>² = (ε<sub>si</sub>/2ε<sub>ox</sub>)·W·EOT·(1 + ε<sub>ox</sub>W / 4ε<sub>si</sub>EOT)<br>λ<sub>H</sub>² = (ε<sub>si</sub>/ε<sub>ox</sub>)·H·EOT·(1 + ε<sub>ox</sub>H / 2ε<sub>si</sub>EOT)<br>S = 1 / [2cosh(L/2λ)]</div><p>S 是漏极对山顶的影响力。L 达到 λ 的 5 倍以上时，S 已经很小，栅极说了算。</p></div>
+  <div><h3>4. 短沟道的三个症状</h3><div class="f">V<sub>th</sub> = V<sub>th0</sub> + ΔV<sub>量子</sub> + ΔV<sub>温度</sub> − (0.4 V + V<sub>DS</sub>)·S<br>SS = ln10 · (kT/q) / (1 − 2S)</div><p>阈值电压下降；漏压拉低阈值（DIBL）；关断斜率 SS 变差。SS 是电流变 10 倍所需的栅压，越小越好，室温极限约 60 mV/dec。</p></div>
+  <div><h3>5. 电流 = 电荷 × 速度</h3><div class="f">2q + ln q = (V<sub>P</sub> − V) / (kT/q)<br>I ∝ (W<sub>eff</sub>/L)·[(q<sub>s</sub>²+q<sub>s</sub>) − (q<sub>d</sub>²+q<sub>d</sub>)] / [1 + λ<sub>c</sub>(q<sub>s</sub>−q<sub>d</sub>)]</div><p>q<sub>s</sub>、q<sub>d</sub> 是沟道源端、漏端的电子量。第一式把关断和导通连成一条平滑曲线。分母表示电子速度有上限：漏压再加大，电子也跑不快了，电流于是走平。</p></div>
+  <div><h3>6. 模型的适用范围</h3><p>这是教学用的紧凑模型，趋势和数量级合理，未对任何工艺做拟合。已包含：速度饱和、迁移率退化、源漏串联电阻、温度、薄鳍量子效应、沟道长度调制。未包含：栅漏电、带间隧穿漏电（GIDL）、自热、击穿和工艺波动。平面管对比采用同占地宽度（鳍距 60 nm）、耗尽深度 15 nm 的简化体硅管。</p></div>
+ </div>
+ <details><summary>数据表</summary><div class="row" style="margin-top:8px"><button id="csv">下载 CSV</button></div><div class="scroll"><table id="tab"></table></div></details>
+</section>
+</main>
+<div id="tip"></div>
+
+<script id="model">
+// ===== 电学模型：全部用国际单位，尺寸输入为 nm，温度输入为 ℃ =====
+const FinFET=(()=>{
+  const E0=8.854e-12,EOX=3.9,ESI=11.7,KQ=8.617e-5,VSAT=1e5,RSD=80e-6/* 单侧 Ω·m */,PITCH=60,XDEP=15,PHI=0.2;
+  // 解 2q + ln q = v
+  function charge(v){ if(v<-30)return Math.exp(v);
+    let y=v>1?Math.log(v/2):v; for(let i=0;i<8;i++){const e=2*Math.exp(y);y-=(e+y-v)/(e+1)} return Math.exp(y) }
+  function setup(p,planar=false){
+    const r=ESI/EOX,{L,W,H,N,EOT}=p,T=p.T+273.15,Ut=KQ*T;
+    let lam,body=0,Weff,vq=0;
+    if(planar){lam=Math.sqrt(r*EOT*XDEP);body=r*EOT/XDEP;Weff=N*PITCH*1e-9}
+    else{const a=r/2*W*EOT*(1+W/(4*r*EOT)),b=r*H*EOT*(1+H/(2*r*EOT));
+      lam=1/Math.sqrt(1/a+1/b);vq=0.376/(0.3*W*W);Weff=N*(2*H+W)*1e-9}
+    const S=1/(2*Math.cosh(L/(2*lam))),n=(1+body)/(1-2*S);
+    const vthLong=p.Vth0+vq-6e-4*(T-300);
+    return {L:L*1e-9,lam,S,n,Ut,T,Weff,vthLong,vthLin:vthLong-2*PHI*S,Cox:EOX*E0/(EOT*1e-9),
+      mu0:0.030*Math.pow(T/300,-1.3),R:RSD/Weff,SS:Math.LN10*Ut*n*1e3,DIBL:S*1e3};
+  }
+  function intrinsic(d,Vg,Vd){
+    const Vp=(Vg-d.vthLin+d.S*Vd)/d.n,qs=charge(Vp/d.Ut);
+    const mu=d.mu0/(1+0.35*2*d.n*d.Ut*qs),lc=2*mu*d.Ut/(VSAT*d.L);
+    const D=(-(lc+2)+Math.sqrt((lc+2)**2+8*lc*qs))/(2*lc),qsat=qs-D;
+    const Vdsat=d.Ut*(2*D+Math.log(qs/qsat)),Ve=Vd/Math.pow(1+Math.pow(Vd/Vdsat,4),.25);
+    const qd=charge((Vp-Ve)/d.Ut);
+    const clm=1+0.3*d.lam*1e-9/d.L*Math.log(1+(Vd-Ve)/0.2);
+    const F=(qs-qd)*(qs+qd+1)/(1+lc*(qs-qd));
+    return {I:2*d.n*mu*d.Cox*d.Ut*d.Ut*d.Weff/d.L*F*clm,qs,qd,Vdsat,Vp,lc};
+  }
+  // 含源漏串联电阻：对电流二分求解
+  function solve(d,Vg,Vd){
+    if(Vd<=0)return {...intrinsic(d,Vg,0),I:0};
+    let hi=intrinsic(d,Vg,Vd).I,lo=0;
+    hi=Math.min(hi,Vd/(2*d.R));
+    for(let i=0;i<32;i++){const m=(lo+hi)/2;intrinsic(d,Vg-m*d.R,Vd-2*m*d.R).I>m?lo=m:hi=m}
+    const I=(lo+hi)/2,o=intrinsic(d,Vg-I*d.R,Vd-2*I*d.R);
+    return {...o,I,Vdsat:o.Vdsat+2*I*d.R};
+  }
+  const id=(d,Vg,Vd)=>solve(d,Vg,Vd).I;
+  // 恒流法取阈值：I = 100 nA × Weff / L
+  function vth(d,Vd){const Ic=1e-7*d.Weff/d.L;let a=-2,b=2;for(let i=0;i<40;i++){const m=(a+b)/2;id(d,m,Vd)<Ic?a=m:b=m}return (a+b)/2}
+  // 沟道内部：由电流连续性求各处电荷 q(x)，再叠加两端电场渗入
+  function profile(d,o,x){ // x: 0..1
+    const {qs,qd,lc}=o,G=(qs-qd)*(qs+qd+1)/(1+lc*(qs-qd));
+    // (qs-q)(qs+q+1) = x·G + lc·G·(qs-q)
+    const b=1-lc*G,c=qs*qs+qs-x*G-lc*G*qs;
+    const z=Math.sqrt(Math.max(0,b*b+4*c));
+    return Math.max(qd,b<0?(z-b)/2:2*c/(b+z)); // 两种写法等价，按符号选数值稳定的一种
+  }
+  function band(d,o,Vg,Vd,x){
+    const l=d.L*1e9/d.lam,s=Math.sinh(l);
+    const base=q=>Vg-o.I*d.R-d.vthLong-PHI-2*d.Ut*q; // 相对源极的电势
+    const mid=base(profile(d,o,x)),Vs=0,Vdd=Vd;
+    return -(mid+(Vs-base(o.qs))*Math.sinh((1-x)*l)/s+(Vdd-base(o.qd))*Math.sinh(x*l)/s);
+  }
+  return {setup,solve,id,vth,profile,band,PITCH};
+})();
+if(typeof module!=='undefined')module.exports=FinFET;
+</script>
+
+<script>/* 优先用本地库；单独打开这个 html 时改从 CDN 加载 */</script>
+<script src="lib/three.min.js" onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js&quot;><\/script>')"></script>
+<script>
+const $=s=>document.querySelector(s),DEF={L:24,W:8,H:34,N:2,EOT:.9,Vth0:.32,T:25,Vg:.7,Vd:.6};
+let P={...DEF},view='cut',linear=false,D,DP,O,sweep=0;
+const DEFS={
+ Vg:['栅压 V_GS',0,1,.01,v=>v.toFixed(2)+' V'],Vd:['漏压 V_DS',0,1,.01,v=>v.toFixed(2)+' V'],
+ L:['栅长 L',14,80,1,v=>v+' nm'],W:['鳍宽 W_fin',4,20,.5,v=>v+' nm'],H:['鳍高 H_fin',15,60,1,v=>v+' nm'],N:['鳍片数 N',1,4,1,v=>v+' 片'],
+ EOT:['等效氧化层厚度 EOT',.6,2,.05,v=>v.toFixed(2)+' nm'],Vth0:['长沟道阈值 V_th0',.15,.5,.01,v=>v.toFixed(2)+' V'],T:['温度',-40,125,5,v=>v+' ℃']};
+const inputs={};
+for(const k in DEFS){const [n,a,b,s,f]=DEFS[k],l=document.createElement('label');l.className='sl';
+ l.innerHTML=`<span>${n.replace(/_(\w+)/,'<sub>$1</sub>')}</span><output></output><input type="range" min="${a}" max="${b}" step="${s}">`;
+ const i=l.querySelector('input');i.oninput=()=>{stop();P[k]=+i.value;update()};
+ inputs[k]={i,o:l.querySelector('output'),f};(k[0]=='V'&&k.length==2?$('#bias'):$('#geo')).append(l)}
+const PRE=[['关断',{Vg:0,Vd:.8}],['线性区',{Vg:.8,Vd:.08}],['饱和区',{Vg:.8,Vd:.8}],['短沟道失控',{L:16,W:16,Vg:.1,Vd:.8}],['高温漏电',{T:125,Vg:0,Vd:.8}]];
+for(const [n,v] of PRE){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{stop();P={...DEF,...v};update()};$('#pre').append(b)}
+const sb=document.createElement('button');sb.setAttribute('aria-pressed','false');sb.textContent='自动扫描栅压';
+sb.onclick=()=>{sweep=sweep?0:performance.now();sb.setAttribute('aria-pressed',!!sweep)};$('#pre').append(sb);
+function stop(){sweep=0;sb.setAttribute('aria-pressed','false')}
+for(const b of document.querySelectorAll('#view button'))b.onclick=()=>{view=b.dataset.v;document.querySelectorAll('#view button').forEach(x=>x.setAttribute('aria-pressed',x==b));build3D()};
+$('#lin').onclick=e=>{linear=!linear;e.target.setAttribute('aria-pressed',linear);update()};
+
+const eng=(v,u='A')=>{if(v===0)return '0 '+u;const e=[[1e-3,'m'],[1e-6,'µ'],[1e-9,'n'],[1e-12,'p'],[0,'f']].find(e=>Math.abs(v)>=e[0]);return (v/(e[0]||1e-15)).toPrecision(3)+' '+e[1]+u};
+const nice=m=>{const p=10**Math.floor(Math.log10(m));return [1,2,2.5,5,10].map(k=>k*p).find(s=>m/s<=5)||10*p};
+const M={l:62,r:46,t:14,b:42},CW=600-M.l-M.r,CH=340-M.t-M.b;
+const X=(v,a,b)=>M.l+(v-a)/(b-a)*CW,Y=(v,a,b)=>M.t+CH-(v-a)/(b-a)*CH;
+const line=(pts,c,w=2)=>`<path d="M${pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const dot=(x,y,c)=>`<circle cx="${x}" cy="${y}" r="6" fill="${c}" stroke="var(--card)" stroke-width="2"/>`;
+function axes(xt,yt,xl,yl){return yt.map(([y,s])=>`<path d="M${M.l} ${y}H${M.l+CW}" stroke="var(--grid)"/><text x="${M.l-7}" y="${y+4}" text-anchor="end">${s}</text>`).join('')+
+ xt.map(([x,s])=>`<text x="${x}" y="${M.t+CH+18}" text-anchor="middle">${s}</text>`).join('')+
+ `<text x="${M.l+CW/2}" y="336" text-anchor="middle">${xl}</text><text x="${M.l+4}" y="${M.t+10}">${yl}</text>`}
+const legend=(el,a)=>$(el).innerHTML=a.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+const SB=t=>`<tspan dy="3" font-size="9">${t}</tspan><tspan dy="-3">&#8203;</tspan>`;
+const tk=[0,.2,.4,.6,.8,1],GX=Array.from({length:51},(_,i)=>i/50),FAM=[.4,.5,.6,.7,.8];
+let cur1,cur2,geoKey='';
+
+function update(){
+ for(const k in inputs){inputs[k].i.value=P[k];inputs[k].o.textContent=inputs[k].f(P[k])}
+ D=FinFET.setup(P);DP=FinFET.setup(P,true);O=FinFET.solve(D,P.Vg,P.Vd);
+ const I=O.I,V=v=>v.toFixed(2)+' V';
+ // 指标
+ const vt=FinFET.vth(D,Math.max(P.Vd,.05)),on=FinFET.id(D,.8,.8),off=FinFET.id(D,0,.8),h=1e-3;
+ const gm=(FinFET.id(D,P.Vg+h,P.Vd)-FinFET.id(D,P.Vg-h,P.Vd))/(2*h);
+ $('#kpi').innerHTML=[['漏极电流 I_D',eng(I)],['当前阈值 V_th',V(vt)],['关断斜率 SS',D.SS.toFixed(0)+' mV/dec'],['漏压影响 DIBL',D.DIBL.toFixed(0)+' mV/V'],
+  ['开关比（0.8 V）',(on/off).toExponential(1).replace(/e\+?(-?\d+)/,(_,e)=>'×10'+[...e].map(c=>c=='-'?'⁻':'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''))],['跨导 g_m',eng(gm,'S')],['有效宽度 W_eff',(D.Weff*1e9).toFixed(0)+' nm'],['栅长 / 自然长度',(P.L/D.lam).toFixed(1)+' 倍']]
+  .map(([a,b])=>`<div>${a.replace(/_(\w+)/,'<sub>$1</sub>')}<b>${b}</b></div>`).join('');
+ const reg=P.Vg<vt?'关断（亚阈值区）':P.Vd<O.Vdsat?'线性区':'饱和区';
+ let s=P.Vd==0?'漏压为 0，两边一样高，没有净电流。':P.Vg<vt?`栅压低于阈值 ${V(vt)}，能量的山还很高，只有少数电子能翻过去，漏电流 ${eng(I)}。`:
+  P.Vd<O.Vdsat?`沟道已经打开，此时像一个电阻：漏压加大，电流跟着变大。漏压到约 ${V(O.Vdsat)} 后开始走平。`:`沟道已经打开，漏端附近的电子接近最高速度。${P.L/D.lam<4?'继续加漏压，电流仍会明显上升，因为漏极在不断压低阈值。':'继续加漏压，电流只会小幅增加。'}`;
+ if(vt<=0)s+=` 阈值已经降到 ${V(vt)}，栅压归零也关不断。`;
+ if(P.L/D.lam<4)s+=` 栅长只有自然长度的 ${(P.L/D.lam).toFixed(1)} 倍，漏极正在和栅极抢控制权；把鳍宽调小试试。`;
+ $('#say').innerHTML=`<b>${reg}</b><br>${s}`;
+ drawCharts();drawSection();
+ const key=[P.L,P.W,P.H,P.N,view].join();if(key!=geoKey){geoKey=key;build3D()}
+ paint3D();
+}
+function drawCharts(){
+ // 转移特性
+ const low=FinFET.setup(P);
+ cur1=GX.map(v=>[v,FinFET.id(D,v,P.Vd),FinFET.id(low,v,.05),FinFET.id(DP,v,P.Vd)]);
+ const mx=Math.max(...cur1.at(-1).slice(1),1e-9);let y,yt;
+ if(linear){const st=nice(mx*1e6),top=Math.ceil(mx*1e6/st)*st;y=v=>Y(v*1e6,0,top);yt=[];for(let t=0;t<=top+1e-9;t+=st)yt.push([Y(t,0,top),+t.toPrecision(3)])}
+ else{const hi=-3,lo=-12;y=v=>Y(Math.min(hi,Math.max(lo,Math.log10(v||1e-30))),lo,hi);yt=[[-12,'1 p'],[-9,'1 n'],[-6,'1 µ'],[-3,'1 m']].map(([e,s])=>[Y(e,lo,hi),s])}
+ const xt=tk.map(t=>[X(t,0,1),t]);
+ $('#c1').innerHTML=axes(xt,yt,'栅压 V'+SB('GS')+'（V）',linear?'电流（µA）':'电流（A，对数）')+[[3,'--s3'],[2,'--s1'],[1,'--s2']].map(([k,c])=>line(cur1.map(r=>[X(r[0],0,1),y(r[k])]),`var(${c})`)).join('')+dot(X(P.Vg,0,1),y(O.I),'var(--s2)');
+ legend('#lg1',[['var(--s2)',`FinFET，漏压 ${P.Vd.toFixed(2)} V`],['var(--s1)','FinFET，漏压 0.05 V'],['var(--s3)',`同占地平面管，漏压 ${P.Vd.toFixed(2)} V`]]);
+ // 输出特性
+ cur2=GX.map(v=>[v,FinFET.id(D,P.Vg,v),...FAM.map(g=>FinFET.id(D,g,v))]);
+ const m2=Math.max(...cur2.at(-1).slice(1))*1e6,st=nice(m2),top=Math.ceil(m2/st)*st,y2=v=>Y(v*1e6,0,top),y2t=[];
+ for(let t=0;t<=top+1e-9;t+=st)y2t.push([Y(t,0,top),+t.toPrecision(3)]);
+ let last=1e9;
+ const ends=FAM.map((g,i)=>{const yy=y2(cur2.at(-1)[i+2]);if(last-yy<13)return '';last=yy;return `<text x="${M.l+CW+5}" y="${yy+4}">${g.toFixed(1)}</text>`}).join('');
+ $('#c2').innerHTML=axes(xt,y2t,'漏压 V'+SB('DS')+'（V）','电流（µA）')+FAM.map((g,i)=>line(cur2.map(r=>[X(r[0],0,1),y2(r[i+2])]),`var(--o${i+1})`)).join('')+line(cur2.map(r=>[X(r[0],0,1),y2(r[1])]),'var(--s2)')+ends+dot(X(P.Vd,0,1),y2(O.I),'var(--s2)');
+ legend('#lg2',[['var(--s2)',`当前栅压 ${P.Vg.toFixed(2)} V`],...FAM.map((g,i)=>[`var(--o${i+1})`,`${g.toFixed(1)} V`])]);
+ // 能带
+ const a=-12,b=P.L+12,xs=Array.from({length:121},(_,i)=>a+(b-a)*i/120);
+ const o0=FinFET.solve(D,P.Vg,0),f=(o,vd)=>x=>x<=0?0:x>=P.L?-vd:FinFET.band(D,o,P.Vg,vd,x/P.L);
+ const lo=-1.1,hi=.7,yb=v=>Y(v,lo,hi),xb=v=>X(v,a,b),e1=f(O,P.Vd),e0=f(o0,0);
+ const pk=xs.reduce((m,x)=>e1(x)>e1(m)?x:m,xs[0]);
+ $('#c3').innerHTML=`<rect x="${xb(0)}" y="${M.t}" width="${xb(P.L)-xb(0)}" height="${CH}" fill="var(--ink2)" opacity=".07"/>`+
+  axes([0,.25,.5,.75,1].map(t=>[xb(t*P.L),+(t*P.L).toFixed(1)]),[-1,-.5,0,.5].map(v=>[yb(v),v]),'沿沟道位置（nm）','')+
+  `<text x="${xb(P.L/2)}" y="${M.t+14}" text-anchor="middle">栅极覆盖区</text><text x="${M.l+3}" y="${yb(0)+18}">源极</text><text x="${M.l+CW-3}" y="${yb(-P.Vd)+18}" text-anchor="end">漏极</text>`+
+  line(xs.map(x=>[xb(x),yb(e0(x))]),'var(--s1)')+line(xs.map(x=>[xb(x),yb(e1(x))]),'var(--s2)')+
+  (e1(pk)>.02?dot(xb(pk),yb(e1(pk)),'var(--s2)')+`<text x="${xb(pk)}" y="${yb(e1(pk))+24}" text-anchor="middle">山高 ${e1(pk).toFixed(2)} eV</text>`:'');
+ legend('#lg3',[['var(--s2)',`漏压 ${P.Vd.toFixed(2)} V`],['var(--s1)','漏压 0 V'],['transparent','纵轴：电子能量（eV），源极为 0']]);
+ $('#tab').innerHTML=`<tr><th>电压（V）</th><th>I(V<sub>GS</sub>)，V<sub>DS</sub>=${P.Vd.toFixed(2)} V</th><th>I(V<sub>GS</sub>)，V<sub>DS</sub>=0.05 V</th><th>平面管 I(V<sub>GS</sub>)</th><th>I(V<sub>DS</sub>)，V<sub>GS</sub>=${P.Vg.toFixed(2)} V</th></tr>`+
+  cur1.map((r,i)=>`<tr><td>${r[0].toFixed(2)}</td>${[r[1],r[2],r[3],cur2[i][1]].map(v=>`<td>${eng(v)}</td>`).join('')}</tr>`).join('');
+}
+$('#csv').onclick=()=>{const t='V,I_VGS_at_VDS_A,I_VGS_at_0.05V_A,I_VGS_planar_A,I_VDS_at_VGS_A\n'+cur1.map((r,i)=>[...r,cur2[i][1]].join()).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='finfet.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
+// 悬停读数 + 拖动改电压
+for(const [id,key] of [['#c1','Vg'],['#c2','Vd'],['#c3','']]){const el=$(id),tip=$('#tip');
+ const at=e=>{const r=el.getBoundingClientRect();return Math.min(1,Math.max(0,((e.clientX-r.left)/r.width*600-M.l)/CW))};
+ const show=e=>{const u=at(e),v=Math.round(u*50)/50,i=Math.round(u*50);let h;
+  if(key=='Vg')h=`<b>栅压 ${v.toFixed(2)} V</b><br>FinFET：${eng(cur1[i][1])}<br>漏压 0.05 V：${eng(cur1[i][2])}<br>平面管：${eng(cur1[i][3])}`;
+  else if(key)h=`<b>漏压 ${v.toFixed(2)} V</b><br>当前栅压：${eng(cur2[i][1])}<br>`+FAM.map((g,k)=>`${g.toFixed(1)} V：${eng(cur2[i][k+2])}`).join('<br>');
+  else{const x=-12+(P.L+24)*u,en=x<=0?0:x>=P.L?-P.Vd:FinFET.band(D,O,P.Vg,P.Vd,x/P.L);h=`<b>位置 ${x.toFixed(1)} nm</b><br>电子能量 ${en.toFixed(3)} eV`}
+  tip.innerHTML=h;tip.style.display='block';tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,e.clientX+14)+'px';tip.style.top=Math.max(4,Math.min(innerHeight-tip.offsetHeight-8,e.clientY-30))+'px';
+  let c=el.querySelector('.ch');if(!c){c=document.createElementNS('http://www.w3.org/2000/svg','path');c.setAttribute('class','ch');c.setAttribute('stroke','var(--ink2)');el.append(c)}
+  c.setAttribute('d',`M${M.l+(key?v:u)*CW} ${M.t}V${M.t+CH}`)};
+ let down=false;const set=e=>{if(key){stop();P[key]=Math.round(at(e)*100)/100;update()}};
+ el.onpointerdown=e=>{down=true;el.setPointerCapture(e.pointerId);set(e);show(e)};
+ el.onpointermove=e=>{if(down)set(e);show(e)};el.onpointerup=el.onpointercancel=()=>{down=false};
+ el.onpointerleave=()=>{tip.style.display='none';el.querySelector('.ch')?.remove()}}
+
+function drawSection(){
+ const c=$('#sec'),g=c.getContext('2d'),css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim(),dark=matchMedia('(prefers-color-scheme:dark)').matches;
+ g.clearRect(0,0,1200,680);const s=Math.min(9,470/(P.H+8)),w=P.W*s,h=P.H*s,x0=600-w/2,yb=560,y0=yb-h,ox=Math.max(5,P.EOT*s*1.6);
+ g.fillStyle=dark?'#4b4a47':'#b9b5ad';g.fillRect(300,y0-60,600,h+60);           // 栅金属
+ g.fillStyle=dark?'#33424f':'#cfdde8';g.fillRect(300,yb,600,90);                 // 隔离氧化层
+ g.fillStyle='#d9a441';g.fillRect(x0-ox,y0-ox,w+2*ox,h+ox);                       // 栅介质
+ g.fillStyle=dark?'#26292d':'#eef1f4';g.fillRect(x0,y0,w,h+90);                   // 硅
+ const nx=48,ny=96,strong=O.qs/(O.qs+1),lev=Math.min(1,Math.max(0,(Math.log10(O.qs)+5)/6.5));
+ const A=dark?[38,41,45]:[238,241,244],B=dark?[140,198,255]:[14,61,126];
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const x=(i+.5)/nx*P.W,y=(j+.5)/ny*P.H,q=d=>(d/1.1)*Math.exp(1-d/1.1); // 量子效应让峰值离开界面约 1 nm
+  const surf=Math.min(1,q(x)+q(P.W-x)+q(y)),bulk=Math.sin(Math.PI*x/P.W),k=lev*(strong*surf+(1-strong)*bulk);
+  g.fillStyle=`rgb(${A.map((a,t)=>Math.round(a+(B[t]-a)*k))})`;g.fillRect(x0+i*w/nx,y0+j*h/ny,w/nx+1,h/ny+1)}
+ g.font='24px system-ui,"Noto Sans CJK SC",sans-serif';g.fillStyle=v('--ink');
+ const lab=(t,x,y,tx,ty)=>{g.textAlign='left';g.fillText(t,x,y);g.strokeStyle=v('--ink2');g.lineWidth=2;g.beginPath();g.moveTo(x-8,y-8);g.lineTo(tx,ty);g.stroke()};
+ lab('栅极金属',940,y0-20,860,y0-20);lab('栅介质',940,y0+h*.35,x0+w+ox/2,y0+h*.35);lab('硅鳍片',940,y0+h*.7,x0+w*.8,y0+h*.7);lab('隔离氧化层',940,yb+55,860,yb+47);
+ g.textAlign='right';(strong>.5?['电子贴着','三面表面走']:['电子分散在','鳍片内部']).forEach((t,i)=>g.fillText(t,280,y0+h*.5+i*34));
+}
+
+// ===== 3D 视图：1 单位 = 10 nm =====
+let R,scene,cam,root,pts,chanTex,tags=[],parts=[],orb={a:.78,e:.42,r:26};
+function init3D(){
+ if(!window.THREE){$('#noGL').style.display='grid';return}
+ const st=$('#stage');
+ try{R=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){$('#noGL').style.display='grid';return}
+ R.setPixelRatio(Math.min(2,devicePixelRatio));R.shadowMap.enabled=true;R.shadowMap.autoUpdate=false;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;st.prepend(R.domElement);
+ scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(32,1,.1,200);
+ // 用几块发光板当摄影棚，给金属提供反射
+ const es=new THREE.Scene();es.background=new THREE.Color(0x4a5058);
+ for(const [x,y,z,w,h,c] of [[0,9,0,12,12,5],[-9,3,4,6,8,2.5],[8,3,6,4,9,3.5],[0,2,-9,14,4,1.5]]){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(c,c,c*1.03),side:2}));m.position.set(x,y,z);m.lookAt(0,0,0);es.add(m)}
+ const pm=new THREE.PMREMGenerator(R);scene.environment=pm.fromScene(es,.03).texture;
+ const sun=new THREE.DirectionalLight(0xfff4e6,2.2);sun.position.set(9,18,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18});sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;scene.add(sun);
+ const cv=document.createElement('canvas');cv.width=64;cv.height=1;chanTex=new THREE.CanvasTexture(cv);chanTex.colorSpace=THREE.SRGBColorSpace;
+ const el=R.domElement,ps=new Map();let pinch=0;
+ el.onpointerdown=e=>{ps.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0};
+ el.onpointermove=e=>{const p=ps.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];ps.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ps.size==2){const [a,b]=[...ps.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d}
+  else{orb.a+=dx*.008;orb.e=Math.min(1.5,Math.max(.05,orb.e+dy*.006))}};
+ el.onpointerup=el.onpointercancel=e=>{ps.delete(e.pointerId);pinch=0};
+ const zoom=k=>orb.r=Math.min(45,Math.max(9,orb.r*k));
+ el.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
+ for(const t of ['源极 S','栅极 G','漏极 D']){const d=document.createElement('div');d.className='tag';d.textContent=t;st.append(d);tags.push({d,p:new THREE.Vector3()})}
+ const size=()=>{const w=st.clientWidth,h=st.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};new ResizeObserver(size).observe(st);size();
+}
+function build3D(){
+ if(!R)return;
+ if(root){scene.remove(root);root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})}
+ root=new THREE.Group();scene.add(root);R.shadowMap.needsUpdate=true; // 只有结构变化时才重算阴影
+ const T=THREE,u=.1,L=P.L*u,W=P.W*u,H=P.H*u,pit=FinFET.PITCH*u,N=P.N,sp=.8,sd=3.4,X1=L/2+sp,X2=X1+sd,Z=N*pit/2+.9,gt=H+2,ox=.16,cut=view=='cut',ghost=view=='ghost';
+ const mat=o=>new T.MeshPhysicalMaterial(o),add=(g,m,x=0,y=0,z=0,sh=true)=>{const a=new T.Mesh(g,m);a.position.set(x,y,z);a.castShadow=sh;a.receiveShadow=true;root.add(a);return a};
+ const glass=ghost?{transparent:true,opacity:.2,depthWrite:false}:{};
+ const Si=mat({color:0x6d7885,metalness:.35,roughness:.3,clearcoat:.4}),Sub=mat({color:0x4d565f,metalness:.35,roughness:.4}),Ox=mat({color:0xa9c3d4,roughness:.22,clearcoat:.6,transparent:true,opacity:.93});
+ const Gate=mat({color:0xb7a88c,metalness:.95,roughness:.3,...glass}),HK=mat({color:0xd9982f,roughness:.35,clearcoat:.5,...glass}),Sp=mat({color:0xdedbd2,roughness:.6,...glass});
+ const Epi=mat({color:0x3f7d74,metalness:.3,roughness:.28,clearcoat:.6}),Wm=mat({color:0xc9ccd0,metalness:1,roughness:.27});
+ add(new T.BoxGeometry(2*X2+1.2,1.6,2*Z+.6),Sub,0,-3.2);
+ const zs=Array.from({length:N},(_,i)=>(i-(N-1)/2)*pit);
+ // 隔离氧化层：鳍与鳍之间的填充块
+ const e=[-Z-.3,...zs.flatMap(z=>[z-W/2,z+W/2]),Z+.3];
+ for(let i=0;i<e.length;i+=2)add(new T.BoxGeometry(2*X2+1.2,2.4,e[i+1]-e[i]),Ox,0,-1.2,(e[i]+e[i+1])/2,false);
+ // 截面轮廓沿电流方向拉伸
+ const ext=(shape,x0,x1)=>{const g=new T.ExtrudeGeometry(shape,{depth:x1-x0,bevelEnabled:false});g.rotateY(Math.PI/2);g.translate(x0,0,0);return g}; // 轮廓 x 对应 −z
+ const poly=a=>new T.Shape(a.map(p=>new T.Vector2(...p)));
+ const comb=(t,hw,gap)=>{const a=[[-hw,0]];for(const z of zs){a.push([z-W/2-gap,0],[z-W/2-gap,H+gap],[z+W/2+gap,H+gap],[z+W/2+gap,0])}a.push([hw,0],[hw,t],[-hw,t]);return poly(a)};
+ const gEnd=cut?0:L/2;
+ add(ext(comb(gt,Z-.25,ox),-L/2,gEnd),Gate,0,0,0,!ghost);
+ add(ext(comb(gt,Z-.25,0),-X1,-L/2-.01),Sp,0,0,0,!ghost);if(!cut)add(ext(comb(gt,Z-.25,0),L/2+.01,X1),Sp,0,0,0,!ghost);
+ const chan=new T.MeshPhysicalMaterial({color:0x6d7885,metalness:.2,roughness:.35,emissive:0xffffff,emissiveMap:chanTex,emissiveIntensity:.9});
+ for(const z of zs){
+  add(new T.BoxGeometry(2*X2+1.2,2.4,W),Si,0,-1.2,z);
+  for(const s of [-1,1])add(new T.BoxGeometry(X2-.03-L/2,H,W),Si,s*(X2-.03+L/2)/2,H/2,z);
+  const g=new T.BoxGeometry(L,H,W),ps=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<ps.count;i++)uv.setXY(i,.01+.98*(ps.getX(i)/L+.5),.5);add(g,chan,0,H/2,z);
+  add(ext(poly([[-z-W/2-ox,0],[-z-W/2-ox,H+ox],[-z+W/2+ox,H+ox],[-z+W/2+ox,0],[-z+W/2,0],[-z+W/2,H],[-z-W/2,H],[-z-W/2,0]]),-L/2,gEnd),HK,0,0,0,!ghost);
+  // 外延源漏：菱形截面
+  const b=W/2+1.25,m=H*.52,hex=poly([[-z-W/2-.1,.05],[-z-b,m],[-z-W/2-.25,H+.35],[-z+W/2+.25,H+.35],[-z+b,m],[-z+W/2+.1,.05]]);
+  add(ext(hex,-X2,-X1-.02),Epi);add(ext(hex,cut?X1+1:X1+.02,X2),Epi);
+ }
+ for(const s of [-1,1]){const x=s*(X1+sd*.68);if(cut&&s>0)for(const z of zs)add(new T.BoxGeometry(1.3,.45,W+.9),Wm,x,H+.55,z);else add(new T.BoxGeometry(1.5,1.3,2*Z-1),Wm,x,H+.98)} // 剖开时漏端只留小触点，避免挡住沟道
+ // 电子
+ const n=260*N;parts=Array.from({length:n},(_,i)=>({x:Math.random(),f:i%N,s:Math.random(),j:Math.random()}));
+ pts=new T.InstancedMesh(new T.SphereGeometry(.085,8,6),new T.MeshBasicMaterial({color:0xffe27a,toneMapped:false}),n);pts.frustumCulled=false;root.add(pts);
+ Object.assign(pts.userData,{L,W,H,zs,X1});
+ tags[0].p.set(-X1-sd*.6,H+2.3,0);tags[1].p.set(cut?-L/4:0,gt+.6,0);tags[2].p.set(X1+sd*.68,H+(cut?1.2:2.3),cut?zs[N-1]:0);
+ root.position.y=-H/2+1.1;orb.fit=Math.max(1,(N*pit+X2*2)/24,H/4.6);paint3D();
+}
+let vel=[],act=0;
+function paint3D(){
+ if(!R||!pts)return;const g=chanTex.image.getContext('2d');vel=[];const qa=[];
+ for(let i=0;i<64;i++){const q=FinFET.profile(D,O,(i+.5)/64),k=Math.min(1,Math.max(0,(Math.log10(q)+4)/5.2));qa.push(q);g.fillStyle=`rgb(${10+20*k|0},${14+150*k|0},${20+225*k|0})`;g.fillRect(i,0,1,1)}
+ chanTex.needsUpdate=true;
+ const lI=Math.log10(Math.max(O.I/P.N,1e-15));act=P.Vd==0?Math.min(1,Math.max(0,(Math.log10(O.qs)+4)/5)):Math.min(1,Math.max(0,(lI+11)/7)); // 粒子数按电流对数缩放
+ const drive=P.Vd==0?0:.12+.88*Math.min(1,P.Vd/Math.max(.05,O.Vdsat)),qm=qa.reduce((a,b)=>a+1/b,0)/64;
+ vel=qa.map(q=>drive*Math.min(2.5,Math.max(.35,1/q/qm)));
+}
+const m4=window.THREE&&new THREE.Matrix4();
+let prev=0,vis=true;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe($('#stage'));
+function frame(t){
+ requestAnimationFrame(frame);const dt=Math.min(.05,(t-prev)/1e3);prev=t;
+ if(sweep){const c=((t-sweep)/8000)%1;P.Vg=Math.round((c<.5?c*2:2-2*c)*100)/100;if(P.Vg!==frame.v){frame.v=P.Vg;update()}}
+ if(!R||!pts||!vis)return;
+ const {L,W,H,zs,X1}=pts.userData,per=2*H+W,tot=2*X1;
+ parts.forEach((p,i)=>{
+  const X=-X1+p.x*tot,c=Math.min(63,Math.max(0,Math.floor((X/L+.5)*64)));p.x+=vel[c]*dt*.42*Math.min(1.6,4/tot);if(p.x>1){p.x-=1;p.s=Math.random()}
+  const on=i/parts.length<act,s=p.s*per,o=.05,jt=P.Vd==0?Math.sin(t*.004+p.j*50)*.05:0;let y,z;
+  if(s<H){y=s;z=-W/2-o}else if(s<H+W){y=H+o;z=s-H-W/2}else{y=s-H-W;z=W/2+o}
+  m4.makeScale(on?1:0,on?1:0,on?1:0);m4.setPosition(X+jt,Math.max(.06,y),zs[p.f]+z);pts.setMatrixAt(i,m4)});
+ pts.instanceMatrix.needsUpdate=true;
+ const r=orb.r*orb.fit*Math.max(1,1.25/cam.aspect);cam.position.set(Math.sin(orb.a)*Math.cos(orb.e)*r,Math.sin(orb.e)*r,Math.cos(orb.a)*Math.cos(orb.e)*r);cam.lookAt(0,0,0);
+ R.render(scene,cam);
+ const w=R.domElement.clientWidth,h=R.domElement.clientHeight;
+ for(const {d,p} of tags){const q=p.clone().add(root.position).project(cam);d.style.transform=`translate(${(q.x+1)/2*w}px,${(1-q.y)/2*h}px) translate(-50%,-100%)`}
+}
+init3D();update();if(R)build3D();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',drawSection);requestAnimationFrame(frame);
+</script>
+</body>
+</html>
