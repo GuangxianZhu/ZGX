@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0d13">
+<title>FinFET：工艺怎样决定一颗晶体管</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header><h1>FinFET <span>工艺怎样决定一颗晶体管</span></h1>
+<nav id="nav"><a href="#device">① 器件<span>怎么开关</span></a><a href="#process">② 工艺<span>怎么改变它</span></a><a href="#wafer">③ <span>一片</span>晶圆</a><a href="#fault">④ 查故障</a></nav></header>
+<main>
+<div id="stage"><div class="load"><i></i>正在准备三维画面…</div><div class="nogl">这台设备打不开三维画面（需要 WebGL 2），下面的曲线和旋钮照常可用。</div>
+ <div class="zoom"><button data-z=".8" aria-label="放大">+</button><button data-z="1.25" aria-label="缩小">−</button></div><div id="hud"></div></div>
+
+<section id="p-device" class="page">
+ <div class="intro"><div class="chips" id="dsteps"></div><div id="dtext" aria-live="polite"></div></div>
+ <div class="duo">
+  <div class="card stagecard"><div class="slot" id="slot-device"></div><div class="row" id="view"></div><div class="two" id="bias"></div><div id="say" aria-live="polite"></div></div>
+  <div class="col">
+   <div class="card"><div class="head"><h2>栅压怎样打开电流</h2><span class="tg"><button id="lin" aria-pressed="false">线性</button><button id="fair" aria-pressed="true">平面管调到同样漏电</button></span></div><div class="lg" id="lg1"></div><svg id="c1" class="drag" role="img" aria-label="漏极电流随栅压变化曲线"></svg></div>
+   <div class="card"><h2>漏压怎样推动电流</h2><div class="lg" id="lg2"></div><svg id="c2" class="drag" role="img" aria-label="漏极电流随漏压变化曲线"></svg></div>
+  </div>
+ </div>
+ <div class="card kpis sticky" id="dkpi"></div>
+ <div class="tri">
+  <div class="card"><h2>器件尺寸与条件</h2><div id="geo"></div></div>
+  <div class="card"><h2>沟道能带：电子要翻的那座山</h2><div class="lg" id="lg3"></div><svg id="c3" role="img" aria-label="从源极到漏极的导带能量"></svg></div>
+  <div class="card"><h2>鳍片横截面：电子待在哪里</h2><div class="lg">越亮电子越多。分布形状为示意，亮度随算出的沟道电荷变化。</div><canvas id="sec" width="1200" height="760"></canvas></div>
+ </div>
+ <div class="card"><h2>原理拆解</h2><div class="th">
+  <div><h3>1. 栅极像水闸</h3><p>源极和漏极是两个电子水库，中间隔着一座能量的山。栅压升高，山被压低，电子就能流过去。山高每降约 60 mV（室温），能翻过去的电子多 10 倍，所以转移特性图用对数坐标时会出现一段直线。</p></div>
+  <div><h3>2. 三面包住，控制更牢</h3><p>栅极贴着鳍片的左、右、顶三面，导电宽度是三条边加起来：</p><div class="f">W<sub>eff</sub> = N · (2H<sub>fin</sub> + W<sub>fin</sub>)</div><p>鳍片越高，同样占地能走的电流越大。</p></div>
+  <div><h3>3. 沟道太短，漏极会插手</h3><p>漏极电场能伸进沟道一段距离，这段距离叫自然长度 λ。鳍越薄、氧化层越薄，λ 越小。</p><div class="f">1/λ² = 1/λ<sub>W</sub>² + 1/λ<sub>H</sub>²<br>λ<sub>W</sub>² = (ε<sub>si</sub>/2ε<sub>ox</sub>)·W·EOT·(1 + ε<sub>ox</sub>W / 4ε<sub>si</sub>EOT)<br>λ<sub>H</sub>² = (ε<sub>si</sub>/ε<sub>ox</sub>)·H·EOT·(1 + ε<sub>ox</sub>H / 2ε<sub>si</sub>EOT)<br>S = 1 / [2cosh(L/2λ)]</div><p>S 是漏极对山顶的影响力。L 达到 λ 的 5 倍以上时，S 已经很小，栅极说了算。</p></div>
+  <div><h3>4. 短沟道的三个症状</h3><div class="f">V<sub>th</sub> = V<sub>th0</sub> + ΔV<sub>量子</sub> + ΔV<sub>温度</sub> − (0.4 V + V<sub>DS</sub>)·S<br>SS = ln10 · (kT/q) · (1 + C<sub>缺陷</sub>/C<sub>ox</sub>) / (1 − 2S)</div><p>阈值电压下降；漏压拉低阈值（DIBL）；关断斜率 SS 变差。SS 是电流变 10 倍所需的栅压，越小越好，室温极限约 60 mV/dec。</p></div>
+  <div><h3>5. 电流 = 电荷 × 速度</h3><div class="f">2q + ln q = (V<sub>P</sub> − V) / (kT/q)<br>I ∝ (W<sub>eff</sub>/L)·[(q<sub>s</sub>²+q<sub>s</sub>) − (q<sub>d</sub>²+q<sub>d</sub>)] / [1 + λ<sub>c</sub>(q<sub>s</sub>−q<sub>d</sub>)]</div><p>q<sub>s</sub>、q<sub>d</sub> 是沟道源端、漏端的电子量。第一式把关断和导通连成一条平滑曲线。分母表示电子速度有上限：漏压再加大，电子也跑不快了，电流于是走平。</p></div>
+  <div><h3>6. 和真实器件比一比</h3><div id="valid"></div><p>模型没有拟合任何一家的工艺，趋势和数量级可用。没算进去的有：带间隧穿漏电、自热、击穿、寄生电容、极薄鳍里的迁移率下降。</p></div>
+ </div>
+ <details><summary>数据表</summary><div class="row"><button id="csv">下载 CSV</button></div><div class="scroll"><table id="tab"></table></div></details></div>
+</section>
+
+<section id="p-process" class="page">
+ <div class="chips" id="psteps"></div>
+ <div class="duo wide">
+  <div class="card stagecard"><div class="slot" id="slot-process"></div><div class="lg mats" id="mats"></div></div>
+  <div class="card" id="lesson"></div>
+ </div>
+ <div class="card kpis sticky" id="pkpi"></div>
+ <div class="duo even">
+  <div class="card"><div class="head"><h2>这一刀在曲线上长什么样</h2><button id="plin" aria-pressed="false">线性坐标</button></div><div class="lg" id="plg"></div><svg id="pc" role="img" aria-label="目标器件和当前器件的转移特性"></svg></div>
+  <div class="card" id="why"></div>
+ </div>
+</section>
+
+<section id="p-wafer" class="page">
+ <div class="duo even">
+  <div class="card"><div class="head"><h2>300 mm 晶圆，每格抽测一颗管子</h2><div class="big" id="yield"></div></div><canvas id="wmap" width="1000" height="1000" role="img" aria-label="晶圆良率分布图"></canvas><div class="lg" id="wlg"></div></div>
+  <div class="col">
+   <div class="card" id="wq"></div>
+   <div class="card" id="wctl"></div>
+  </div>
+ </div>
+ <div class="duo even">
+  <div class="card"><h2>导通电流和漏电，两个都要进框</h2><div class="lg">每个点是一颗管子，方框是规格：导通电流 ≥ 120 µA，漏电 ≤ 5 nA。</div><svg id="wsc" role="img" aria-label="导通电流与漏电散点图"></svg></div>
+  <div class="card"><h2>各偏 1 nm，漏电变成几倍</h2><div class="lg">都往漏电变大的方向偏，其他尺寸不动。</div><svg id="wsen" role="img" aria-label="尺寸偏 1 纳米时漏电倍数"></svg><p id="wsent"></p></div>
+ </div>
+</section>
+
+<section id="p-fault" class="page">
+ <div class="duo even">
+  <div class="card"><div class="head"><h2 id="fh">电测异常：是哪道工序？</h2><span class="score" id="fscore"></span></div><p class="sub">一颗管子的实测曲线（橙）和目标（灰虚线）。十道工序里只有一道出了问题。</p><div class="lg" id="flg"></div><svg id="fc1" role="img" aria-label="故障管的转移特性，对数坐标"></svg><svg id="fc2" role="img" aria-label="故障管的转移特性，线性坐标"></svg></div>
+  <div class="col"><div class="card kpis plain" id="fkpi"></div><div class="card" id="fq"></div></div>
+ </div>
+ <div class="duo even" id="frev" hidden><div class="card stagecard"><div class="slot" id="slot-fault"></div></div><div class="card" id="fexp"></div></div>
+ <div class="card"><details id="fdet"><summary>指纹对照表（卡住了再看）</summary><div class="scroll tall"><table id="ftab"></table></div></details></div>
+</section>
+
+<section class="card src"><details><summary>资料和假设</summary><div id="src"></div></details></section>
+</main>
+<div id="tip"></div>
+<script>/*JS*/</script>
+</body>
+</html>

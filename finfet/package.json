@@ -1,0 +1,1 @@
+{"name":"finfet-demo","private":true,"type":"module","version":"2.0.0","scripts":{"test":"node test/test_model.mjs","build":"node build.mjs"},"devDependencies":{"esbuild":"^0.25.0"}}
